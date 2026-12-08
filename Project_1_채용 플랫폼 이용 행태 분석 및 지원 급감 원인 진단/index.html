@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>채용 플랫폼 분석 · 김동명</title>
+<!-- 한 화면씩 멈추는 케이스 스터디 (6장). 각 장은 1920×1080 무대를 화면 크기에 맞춰 줄인다.
+     수치는 charts/data.js (notebooks/export_chart_data.py가 MySQL 분석 테이블에서 생성) -->
+<style>
+@font-face{font-family:"Paperlogy";font-weight:400;font-display:swap;src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-4Regular.woff2) format("woff2")}
+@font-face{font-family:"Paperlogy";font-weight:500;font-display:swap;src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-5Medium.woff2) format("woff2")}
+@font-face{font-family:"Paperlogy";font-weight:600;font-display:swap;src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-6SemiBold.woff2) format("woff2")}
+@font-face{font-family:"Paperlogy";font-weight:700;font-display:swap;src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-7Bold.woff2) format("woff2")}
+@font-face{font-family:"Paperlogy";font-weight:800;font-display:swap;src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-8ExtraBold.woff2) format("woff2")}
+
+:root{
+  --bg:#141615; --bg2:#1A1D1B; --ink:#ECEFEC; --sub:#A3ACA7; --faint:#5C6560; --line:#2A2F2C; --mint:#8FE3B0; --mint-dim:#4E7E63;
+  --f:"Paperlogy",system-ui,sans-serif; --s:1;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-snap-type:y mandatory;overflow-y:scroll}
+body{background:var(--bg);color:var(--ink);font-family:var(--f);-webkit-font-smoothing:antialiased;word-break:keep-all;line-height:1.55}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.num{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+em{font-style:normal;color:var(--mint);white-space:nowrap}
+a{color:inherit}
+b,strong{font-weight:700}
+
+/* 한 장 = 한 화면 */
+.sec{position:relative;z-index:1;height:100vh;height:100svh;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden}
+.frame{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform:translate(-50%,-50%) scale(var(--s));padding:80px 120px 64px 170px;display:flex;flex-direction:column}
+.kicker{font-size:20px;font-weight:600;color:var(--mint);display:flex;gap:16px;align-items:center}
+.kicker span{color:var(--faint);font-weight:500}
+h1{font-size:64px;line-height:1.12;font-weight:800;letter-spacing:-.03em;margin-top:16px}
+h2{font-size:50px;line-height:1.18;font-weight:800;letter-spacing:-.025em;margin-top:12px}
+.lead{margin-top:16px;font-size:22px;color:var(--sub)}
+h1,h2,h3{text-wrap:balance}
+.src{font-size:15px;color:var(--faint)}
+.take{display:flex;align-items:baseline;gap:18px;margin-top:auto;padding-top:20px;border-top:1px solid var(--line);font-size:22px}
+.take b{color:var(--mint);font-size:18px;white-space:nowrap}
+.take .src{margin-left:auto;white-space:nowrap}
+.chart{position:relative;min-width:0}
+.chart svg{overflow:visible}
+.chart text{font-family:var(--f)}
+.chart [aria-label="tip"] text{fill:var(--ink)}
+.lab{font-size:19px;font-weight:700;margin-bottom:4px}
+.cap{font-size:16.5px;color:var(--sub);margin-bottom:12px}
+.basis{font-size:14.5px;color:var(--ink);padding:3px 11px;border:1px solid var(--line);border-radius:999px;display:inline-block}
+
+/* 흐름 표시 */
+.thread{position:fixed;left:38px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:22px}
+.thread::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:1px;background:var(--line)}
+.thread a{position:relative;display:flex;align-items:center;gap:14px;font-size:13px;color:var(--faint);text-decoration:none;transition:color .4s}
+.thread a::before{content:"";width:11px;height:11px;border-radius:50%;background:var(--bg);border:1px solid var(--faint);transition:all .4s}
+.thread a.on{color:var(--ink)}
+.thread a.on::before{background:var(--mint);border-color:var(--mint);box-shadow:0 0 0 4px color-mix(in srgb,var(--mint) 18%,transparent)}
+.thread a.past::before{background:var(--mint-dim);border-color:var(--mint-dim)}
+.thread span{opacity:0;transition:opacity .4s}
+.thread:hover span{opacity:1}
+
+/* 1. 개요 */
+.top{display:flex;justify-content:space-between;align-items:center}
+.links{display:flex;gap:26px;font-size:18px}
+.links a{color:var(--mint);text-decoration:none;border-bottom:1px solid var(--mint-dim);padding-bottom:2px}
+.story{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;margin-top:34px;position:relative}
+.story::before{content:"";position:absolute;left:22px;right:22px;top:21px;height:2px;background:var(--line)}
+.st{position:relative;min-width:0}
+.st .node{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:2px solid var(--mint);color:var(--mint);font-weight:800;font-size:18px;position:relative;z-index:1}
+.st .stp{font-size:15px;color:var(--mint);font-weight:700;margin-top:12px}
+.st h3{font-size:23px;line-height:1.3;margin:4px 0 10px;font-weight:800}
+.st>p{font-size:16px;color:var(--sub);line-height:1.5}
+.fbars{margin-top:4px}
+.fleg{font-size:13.5px;color:var(--sub);margin-bottom:6px}
+.fleg i{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--faint);margin:0 6px 0 14px;vertical-align:-1px}
+.fleg i.m{background:var(--mint);margin-left:0}
+.fr{display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:center;padding:2px 0;line-height:1.35}
+.fr span{font-size:15px}
+.fr b{display:inline-block;height:10px;border-radius:3px;background:var(--faint);vertical-align:middle;max-width:80%}
+.fr b.m{background:var(--mint);height:12px}
+.fr b{height:9px}
+.fr em{font-size:14px;margin-left:8px;color:var(--mint);font-weight:700}
+.fr small{font-size:13px;margin-left:8px;color:var(--sub)}
+.st>p strong{color:var(--ink)}
+.st>p+p{margin-top:6px}
+.kpi{display:flex;gap:10px;margin:0 0 10px}
+.kpi div{flex:1;display:flex;flex-direction:column;border:1px solid var(--mint-dim);border-radius:12px;padding:8px 12px;background:color-mix(in srgb,var(--mint) 6%,transparent)}
+.kpi span{font-size:13.5px;color:var(--sub)}
+.kpi b{font-size:21px;font-weight:800;color:var(--mint);line-height:1.25}
+.nums{list-style:none;display:grid;gap:10px;margin:10px 0}
+.nums li{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:center}
+.nums b{font-size:31px;font-weight:800;line-height:1;color:var(--mint)}
+.nums span{font-size:14.5px;color:var(--sub);line-height:1.35}
+.nums span strong{display:block;color:var(--ink);font-weight:700;font-size:15.5px}
+.branch{list-style:none;display:grid;gap:7px;margin-top:10px}
+.branch li{font-size:15px;color:var(--sub);padding:7px 12px;border:1px solid var(--line);border-radius:10px;line-height:1.45}
+.branch li b{color:var(--ink);margin-right:8px}
+.branch li.ok{border-color:var(--mint-dim)}
+.branch li.ok b{color:var(--mint)}
+.did-row{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:start;margin-top:auto;padding-top:16px;border-top:1px solid var(--line)}
+.did-row .lab2{color:var(--mint);font-size:16px;font-weight:700;white-space:nowrap;padding-top:2px}
+.did{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px 32px;counter-reset:did}
+.did li{display:grid;grid-template-columns:24px 1fr;column-gap:6px;counter-increment:did}
+.did li::before{content:counter(did);grid-row:span 2;font-size:14px;font-weight:700;color:var(--mint);line-height:1.6}
+.did b{font-size:16px;font-weight:700;color:var(--ink);line-height:1.4}
+.did span{font-size:14.5px;color:var(--sub);line-height:1.4}
+.profile{display:flex;gap:28px;align-items:baseline;margin-top:14px;padding-top:16px;border-top:1px solid var(--line);font-size:17px}
+.profile b{color:var(--mint);font-size:16px;white-space:nowrap}
+.profile span{color:var(--sub)}
+.profile strong{color:var(--ink)}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:10px 64px;margin-top:12px;padding-top:14px;border-top:1px solid var(--line);font-size:16.5px}
+.meta .span{grid-column:1/-1}
+.meta div{display:flex;gap:18px;align-items:baseline}
+.meta b{color:var(--mint);font-size:16px;white-space:nowrap}
+.meta span{color:var(--sub)}
+.meta strong{color:var(--ink)}
+.tags{display:flex;gap:8px;flex-wrap:wrap}
+.tags i{font-style:normal;font-size:15px;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:3px 13px}
+
+/* 공통 2단 */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:72px;margin-top:30px;flex:1;min-height:0}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.mini span{display:block;font-size:14.5px;color:var(--sub);line-height:1.4}
+.mini b{display:block;font-size:28px;font-weight:800;line-height:1.15}
+.mini b.m{color:var(--mint)}
+.note{margin-top:12px;font-size:15.5px;color:var(--sub);border-left:2px solid var(--faint);padding:2px 0 2px 16px}
+.note strong{color:var(--ink);font-weight:600}
+
+/* 2장 변화 목록 */
+.chg{list-style:none;display:grid;gap:0}
+.chg li{display:grid;grid-template-columns:200px 1fr 90px;gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.chg .bars{display:flex;align-items:center;gap:12px}
+.chg .bars b{font-size:24px;font-weight:800}
+.chg .bars b.m{color:var(--mint)}
+.chg .bar.up{background:var(--ink)}
+.chg .v2{font-size:13px;color:var(--sub);text-align:right;line-height:1.3}
+.chg .v2 b{display:block;font-size:19px;color:var(--ink)}
+.chg .k{font-size:17px;font-weight:700}
+.chg .k small{display:block;font-size:13.5px;color:var(--sub);font-weight:400}
+.chg .bar{height:14px;border-radius:4px;background:var(--faint)}
+.chg .bar.m{background:var(--mint)}
+.chg .v{font-size:26px;font-weight:800;text-align:right}
+.chg .v.m{color:var(--mint)}
+
+/* 4장 플랫폼 특성 표 */
+.ptab{width:100%;border-collapse:collapse;font-size:16px;margin-top:4px}
+.ptab th,.ptab td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}
+.ptab th{color:var(--sub);font-weight:400;font-size:14px}
+.ptab .n{text-align:right;font-variant-numeric:tabular-nums}
+.ptab td.gap{color:var(--mint);font-weight:700}
+
+/* 5장 실험 카드 */
+.exp{display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:22px}
+.card{border:1px solid var(--line);border-radius:16px;padding:22px 26px;background:var(--bg2)}
+.card.first{border-color:var(--mint-dim)}
+.card .rank{font-size:15px;font-weight:700;color:var(--mint)}
+.card h3{font-size:25px;margin:4px 0 12px}
+.spec{display:grid;grid-template-columns:96px 1fr;gap:7px 18px;font-size:16px}
+.spec dt{color:var(--mint);font-weight:700;font-size:14.5px;padding-top:2px}
+.spec dd small{display:block;color:var(--sub);font-size:14.5px;line-height:1.45}
+
+.plan{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:34px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.plan div{padding:16px 22px;border-right:1px solid var(--line);position:relative}
+.plan div:last-child{border-right:0}
+.plan span{display:block;font-size:14px;color:var(--mint);font-weight:700}
+.plan b{display:block;font-size:20px;margin:2px 0}
+.plan p{font-size:15px;color:var(--sub)}
+@media (max-width:900px){.plan{grid-template-columns:1fr}.plan div{border-right:0;border-bottom:1px solid var(--line)}}
+
+/* 6장 판정 표 */
+.dec{width:100%;border-collapse:collapse;font-size:15.5px;margin-top:22px}
+.dec th,.dec td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+.dec th{color:var(--sub);font-weight:400;font-size:14px}
+.dec td:first-child{white-space:nowrap;font-weight:700}
+.dec tr.grp td{color:var(--mint);font-weight:800;font-size:17px;border-bottom:1px solid var(--mint-dim);padding-top:14px}
+.dec td.res.ok{color:var(--mint)}
+.dec td small{color:var(--sub)}
+.learn{display:grid;grid-template-columns:1fr 1fr;gap:64px;margin-top:auto;padding-top:16px;border-top:1px solid var(--line)}
+.learn h3{font-size:18px;color:var(--mint);margin-bottom:6px}
+.learn ul{list-style:none;display:grid;gap:4px}
+.learn li{font-size:15px;color:var(--sub);padding-left:16px;position:relative}
+.learn li strong{color:var(--ink)}
+.learn li::before{content:"";position:absolute;left:0;top:.65em;width:6px;height:6px;border-radius:50%;background:var(--mint-dim)}
+.learn div:last-child li::before{background:var(--faint)}
+
+@media (prefers-reduced-motion:no-preference){
+  .rv{opacity:0;transform:translateY(24px);transition:opacity .8s cubic-bezier(.16,1,.3,1),transform .8s cubic-bezier(.16,1,.3,1);transition-delay:calc(var(--d,0) * 110ms)}
+  .sec.in .rv{opacity:1;transform:none}
+}
+
+/* 휴대폰·좁은 화면: 세로로 쌓는다 */
+@media (max-width:900px){
+  html{scroll-snap-type:none}
+  .sec{height:auto;overflow:visible}
+  .frame{position:static;width:auto;height:auto;transform:none;padding:64px 20px 48px}
+  .thread{display:none}
+  h1{font-size:34px} h2{font-size:28px} .lead{font-size:16px}
+  .top{flex-direction:column;align-items:flex-start;gap:14px}
+  .story,.duo,.exp,.meta,.learn,.mini,.did-row,.did{grid-template-columns:1fr;gap:32px}
+  .story::before{display:none}
+  .profile{flex-direction:column;gap:6px}
+  .take{flex-wrap:wrap;margin-top:32px;font-size:17px}
+  .take .src{margin-left:0;white-space:normal}
+  .dec{font-size:14px} .dec td:first-child{white-space:normal}
+  .chg li{grid-template-columns:110px 1fr 70px}
+}
+
+@page{size:1920px 1080px;margin:0}
+@media print{
+  html{scroll-snap-type:none}
+  html,body{background:var(--bg)}
+  .thread{display:none}
+  .sec{width:1920px;height:1080px;break-after:page}
+  .frame{position:static;transform:none}
+  .rv{opacity:1!important;transform:none!important}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<nav class="thread" aria-label="분석 흐름">
+  <a href="#s-overview"><span>개요</span></a>
+  <a href="#s-problem"><span>문제 정의</span></a>
+  <a href="#s-company"><span>원인 ① 구인 기업</span></a>
+  <a href="#s-seeker"><span>원인 ② 구직자</span></a>
+  <a href="#s-action"><span>액션 · 실험 설계</span></a>
+  <a href="#s-decide"><span>판정 · 다음 행동</span></a>
+</nav>
+
+<main>
+<!-- 1. 개요 -->
+<section class="sec" id="s-overview"><div class="frame">
+  <div class="top rv">
+    <p class="kicker">Data Analysis 01 <span>채용 플랫폼 로그 분석</span></p>
+    <nav class="links">
+      <a href="https://github.com/DongMyeong2/portfolio">GitHub · SQL과 노트북</a>
+      <a href="https://public.tableau.com/views/_17610473990880/1?:language=ko-KR&amp;:display_count=n&amp;:origin=viz_share_link">Tableau 대시보드</a>
+    </nav>
+  </div>
+  <div class="rv" style="--d:1">
+    <h1>구직자는 남았는데, <em>공고</em>가 해마다 절반씩 사라졌다</h1>
+    <p class="lead">IT 직무 중심 채용 플랫폼의 2년치 데이터로, 따로 주어진 과제 없이 KPI를 직접 정하고 문제를 찾았습니다.<br>같은 시즌끼리 비교해도 공고는 절반 넘게 줄었고, 구직자와 공고는 신입에서 어긋나 있었습니다.<br>그래서 기업은 신입 공고를 열게 하고 구직자에겐 맞는 신입 공고를 알리는 두 실험을 동시에 설계했습니다.</p>
+  </div>
+
+  <div class="story">
+    <div class="st rv" style="--d:2"><span class="node">1</span><p class="stp">문제 정의</p>
+      <h3>상반기마다 오르지만, 매년 공고가 크게 줄었다</h3>
+      <div class="kpi"><div><span>구인 기업 KPI</span><b>공고 수</b></div><div><span>구직자 KPI</span><b>지원 수</b></div></div>
+      <span class="basis">같은 시즌 비교 · 22년 → 23년 상반기</span>
+      <ul class="nums">
+        <li><b class="num">−55%</b><span><strong>새 공고 · 월평균</strong>2,350건 → 1,048건 (하반기 −70%)</span></li>
+        <li><b class="num">+32%</b><span><strong>지원 수 · 월평균</strong>3,667건 → 4,845건 (하반기 +5%)</span></li>
+      </ul>
+      <p>계절에 따라 오르내리는 건 정상입니다.<br>문제는 공고만 매년 크게 줄어 전년 수준을 지키지 못한다는 점입니다.</p></div>
+    <div class="st rv" style="--d:3"><span class="node">2</span><p class="stp">원인 ① 구인 기업</p>
+      <h3>기업은 분기마다 빠지고 새 기업도 못 채웠다</h3>
+      <ul class="nums">
+        <li><b class="num">−80%</b><span><strong>공고를 낸 기업 · 분기</strong>22.03~05 1,907곳 → 23.09~11 387곳</span></li>
+        <li><b class="num">89%</b><span><strong>투자 기록 없는 기업 이탈률</strong>이후에도 투자 받은 기업은 68%</span></li>
+      </ul>
+      <p>SW 개발 중심 IT 스타트업이 주 고객이라, IT 채용이 얼어붙은 업계 흐름을 그대로 탔습니다.</p></div>
+    <div class="st rv" style="--d:4"><span class="node">3</span><p class="stp">원인 ② 구직자</p>
+      <h3>새로 오는 사람은 줄고, 남은 사람은 끝까지 지원한다</h3>
+      <ul class="nums">
+        <li><b class="num">−58%</b><span><strong>가입 시작 · 월평균</strong>22.03~05 476명 → 23.09~11 198명</span></li>
+        <li><b class="num">+7%p</b><span><strong>3개월 안에 안 돌아오는 비율</strong>22년 20.4% → 23.03~08 27.0%</span></li>
+        <li><b class="num">67%</b><span><strong>지원을 시작하면 끝까지 제출</strong>22.03~05 49% → 23.09~11</span></li>
+      </ul></div>
+    <div class="st rv" style="--d:5"><span class="node">4</span><p class="stp">결론 · 액션</p>
+      <h3>기업과 구직자를 신입 공고로 이어 준다</h3>
+      <p><strong>① 기업 (1순위):</strong> 이탈 기업 464곳부터 "신입 공고 1건당 지원 5.65건" 리포트로 재등록 유도.</p>
+      <p><strong>② 구직자 (동시 진행):</strong> 입력한 기술 키워드에 맞는 신입 가능 공고 알림.</p>
+      <ul class="branch">
+        <li class="ok"><b>성공</b>같은 방식으로 신규 기업 유치</li>
+        <li><b>실패</b>막힌 단계에 따라 대상·처치·채널을 바꿔 재실험</li>
+      </ul></div>
+  </div>
+
+  <div class="did-row rv" style="--d:6"><span class="lab2">무엇을 했나</span>
+    <ol class="did h">
+      <li><b>데이터 정제 · 테이블 설계</b><span>Python으로 로그 1,700만 행을 정제하고 세션·퍼널·기업 상태 테이블 구성</span></li>
+      <li><b>큰 틀 탐색</b><span>양쪽 KPI를 2년치로 그려 공급 감소를 문제로 정의</span></li>
+      <li><b>심화 분석</b><span>MySQL로 이탈 기업·구직자 유입·재방문을 시기별로 비교</span></li>
+      <li><b>업계 흐름 확인</b><span>같은 시기 IT 채용·투자 동향과 비교</span></li>
+      <li><b>통계 검정 · 실험 설계</b><span>z검정, 실험 표본 수 계산, 결과별 다음 행동 정의</span></li>
+      <li><b>대시보드</b><span>집계 테이블을 Tableau로 공유</span></li>
+    </ol>
+  </div>
+  <p class="profile rv" style="--d:6"><b>어떤 플랫폼인가</b><span>지원의 <strong>48%</strong>가 강남·서초 기업, <strong>70%</strong>가 SW 개발 직무, <strong>57%</strong>가 신입 가능 공고 · 공고는 경력 위주(62%)라 구직자와 어긋남</span></p>
+  <div class="meta rv" style="--d:7">
+    <div class="span"><b>Data</b><span>행동 로그 <strong class="num">1,700만</strong> 행 · 지원 <strong class="num">32만</strong> 건 · 공고 <strong class="num">14만</strong> 건 · 기업 <strong class="num">4만</strong> 곳 · 2022.01 ~ 2023.11 (23개월)</span></div>
+    <div><b>Tools</b><span class="tags"><i>Python</i><i>pandas · statsmodels</i><i>MySQL</i><i>Tableau</i></span></div>
+    <div><b>My Role</b><span>원천 데이터 정제·테이블 설계(Python) → 문제 지점 심화 분석(MySQL) → 통계 검정·실험 설계(Python) → 대시보드(Tableau)</span></div>
+  </div>
+</div></section>
+
+<!-- 2. 문제 정의 -->
+<section class="sec" id="s-problem"><div class="frame">
+  <p class="kicker rv">문제 정의</p>
+  <h2 class="rv" style="--d:1">같은 시즌끼리 비교해도,<br><em>공고</em>만 매년 절반 넘게 줄었다</h2>
+  <div class="duo">
+    <div class="rv" style="--d:2">
+      <p class="lab">월별 KPI · 22년 상반기 평균 = 100</p>
+      <p class="cap">채용은 상반기에 오르고 하반기에 빠지는 계절성이 있습니다.<br>지원은 23년 상반기에 22년보다 더 올랐지만, 공고는 상반기에도 전년의 절반을 넘지 못했습니다.<br>오른쪽 숫자는 최근 3개월(23.09~11) 평균입니다.</p>
+      <div class="chart" id="c-kpi" role="img" aria-label="22년 상반기를 100으로 둔 월별 지수"></div>
+    </div>
+    <div class="rv" style="--d:3">
+      <p class="lab">같은 시즌 전년 대비 변화 · 월평균</p>
+      <p class="cap">막대는 상반기(1~6월), 오른쪽은 하반기(7~11월)입니다.<br>공급(민트)은 크게 줄고, 지원은 유지되거나 늘었습니다.</p>
+      <ul class="chg" id="chg"></ul>
+      <p class="note"><strong>처음엔 22년 6월 지원이 −40%로 보였지만,</strong> 공고 시작월로 카운팅한 숫자였습니다.<br>실제 지원한 날로 다시 카운팅하면 −10%라, 한 달의 급락이 아니라 2년간 이어진 공급 감소를 문제로 잡았습니다.</p>
+    </div>
+  </div>
+  <p class="take rv" style="--d:4"><b>문제</b>구직자는 남아 있는데 지원할 공고가 매년 절반씩 사라집니다.<br>목표는 공고를 전년 같은 시즌 수준으로 지키는 것입니다.<span class="src">sql/analysis/01 · 02 · 11</span></p>
+</div></section>
+
+<!-- 3. 원인 ① 구인 기업 -->
+<section class="sec" id="s-company"><div class="frame">
+  <p class="kicker rv">원인 ① 구인 기업</p>
+  <h2 class="rv" style="--d:1">기업은 분기마다 빠졌고,<br><em>새 기업</em>도 빈자리를 채우지 못했다</h2>
+  <div class="duo">
+    <div class="rv" style="--d:2">
+      <p class="lab">분기마다 새 공고를 낸 기업 수 · 최근엔 22.03~05의 20%</p>
+      <p class="cap">막대 위는 기업 수와 전 분기 대비 변화, 막대 아래는 같은 분기 실제 지원 수입니다.<br>기업이 크게 빠진 22.09~11(−26%)·23.03~05(−40%)에도 지원은 버티거나 늘었습니다.</p>
+      <p class="cap" style="margin:0 0 4px"><span style="color:var(--sub)">■</span> 22.03~05부터 있던 기업 &nbsp; <span style="color:var(--faint)">■</span> 돌아온 기업 &nbsp; <span style="color:var(--mint)">■</span> 신규 기업</p>
+      <div class="chart" id="c-survival" style="margin-top:-6px" role="img" aria-label="분기마다 공고를 낸 기업 수. 22년 3~5월 1907곳에서 23년 9~11월 387곳"></div>
+    </div>
+    <div class="rv" style="--d:3">
+      <p class="lab">투자 이력별 이탈률</p>
+      <p class="cap">22.03~05에 공고를 낸 기업 1,907곳 기준입니다.<br>투자가 끊긴 기업일수록 공고도 끊었습니다.</p>
+      <div class="chart" id="c-fund" role="img" aria-label="투자 이력별 이탈률. 22년 6월 이후에도 투자 받은 기업 67.8퍼센트, 투자 기록 없음 88.7퍼센트"></div>
+      <p class="lab" style="margin-top:16px">이 플랫폼에 모이는 사람과 공고 · 직무별 비중</p>
+      <p class="cap">구직자의 관심은 SW 개발에 몰려 있고, 공고를 내는 곳도 IT 스타트업이 중심입니다.<br>그래서 대형 IT 기업 채용 축소·스타트업 투자 위축이 이어진 22년 하반기~23년의 업계 흐름을 그대로 탔습니다.</p>
+      <div class="fbars" id="fbars"></div>
+    </div>
+  </div>
+  <p class="take rv" style="--d:4"><b>원인</b>IT 투자가 얼어붙은 시장 추세를 따라 빠졌습니다.<br>시장은 못 바꾸니, 그 안에서 우리 플랫폼을 고를 이유를 만들어야 합니다.<span class="src">sql/preprocess/05 · analysis/09 · 10 · 12</span></p>
+</div></section>
+
+<!-- 4. 원인 ② 구직자 -->
+<section class="sec" id="s-seeker"><div class="frame">
+  <p class="kicker rv">원인 ② 구직자</p>
+  <h2 class="rv" style="--d:1">새로 오는 사람은 줄었지만,<br>남은 사람은 <em>끝까지 지원</em>한다</h2>
+  <div class="duo">
+    <div class="rv" style="--d:2">
+      <p class="lab">월별 가입 시작과 가입 완료</p>
+      <p class="cap">가입 시작은 570명 → 173명으로 줄었는데, 완료율은 54% → 69%로 올랐습니다.<br>가입 과정이 아니라 들어오는 사람 자체가 줄었습니다.</p>
+      <div class="chart" id="c-inflow" role="img" aria-label="월별 가입 시작 570명에서 173명, 가입 완료 310명에서 119명"></div>
+      <p class="lab" style="margin-top:16px">그 달 방문한 사람 중 3개월 안에 다시 오지 않은 비율</p>
+      <p class="cap">22년 내내 약 20%로 안정적이다가, 기업이 크게 빠진 23년 3월부터 26~31%로 올랐습니다(상관관계).</p>
+      <div class="chart" id="c-churn" role="img" aria-label="3개월 미재방문율. 22년 평균 20.4퍼센트, 23년 3월 이후 평균 27퍼센트"></div>
+    </div>
+    <div class="rv" style="--d:3">
+      <p class="lab">지원서 작성을 시작한 100명 중, 단계마다 남은 사람</p>
+      <p class="cap">회색은 22.03~05, 민트는 최근(23.09~11)입니다.<br>지원을 20회 넘게 한 소수 이용자는 뺐습니다.<br>열의 높은 사람만 남은 효과도 섞여 있습니다.</p>
+      <div class="chart" id="c-steps" role="img" aria-label="지원 시작 후 제출까지 남은 비율. 22.03~05 49.4퍼센트, 최근 67.4퍼센트"></div>
+      <p class="lab" style="margin-top:16px">어떤 구직자가 모이는 플랫폼인가 (22.01~23.11)</p>
+      <table class="ptab" id="ptab"><tr><th>구분</th><th class="n">지원 비중</th><th class="n">공고 비중</th></tr></table>
+      <p class="note"><strong>합격 추정 이탈</strong>(마지막 30일 지원 3건 이상 후 3개월 미방문)은 이탈 중 3.4% → 6.1%로 늘었습니다.<br>합격 데이터를 모으는 방안은 6장에 제안했습니다.</p>
+    </div>
+  </div>
+  <p class="take rv" style="--d:4"><b>원인</b>볼 공고가 줄자 새 유입과 재방문이 줄었습니다.<br>그래도 지원하는 사람은 남아 있어, 공고만 돌아오면 지원도 따라옵니다.<span class="src">sql/analysis/03 · 04 · 11 · 12</span></p>
+</div></section>
+
+<!-- 5. 액션 · 실험 설계 -->
+<section class="sec" id="s-action"><div class="frame">
+  <p class="kicker rv">액션 · 실험 설계</p>
+  <h2 class="rv" style="--d:1">기업은 신입 공고를 열게 하고,<br>구직자에겐 <em>맞는 신입 공고</em>를 알려 준다</h2>
+  <div class="exp">
+    <div class="card first rv" style="--d:2"><p class="rank">1순위 · 구인 기업</p><h3>이탈 기업 재유치 실험</h3>
+      <dl class="spec">
+        <dt>가설</dt><dd>지원자가 확실히 온다는 걸 보여주면, 채용을 줄인 기업도 이 플랫폼에 공고를 다시 올릴 것이다
+          <small>근거: 23년 신입 가능 공고 1건당 지원 5.65건, 경력·인턴만 공고 2.89건</small></dd>
+        <dt>대상</dt><dd>휴면 기업 월 약 1,160곳, 그중 뽑을 여력 신호가 있는 464곳부터
+          <small>여력 신호 = 22.06 이후에도 투자 받음(78곳) 또는 22.03~05 공고 4건 이상(400곳). 4건 이상 기업 이탈률 76% vs 1건 90%</small></dd>
+        <dt>우리 고객</dt><dd>강남·서초의 IT 기업, SW 개발 공고가 중심
+          <small>공고의 43%가 강남·서초 기업, 41%가 SW 개발 · 적게 뽑는 시기라 맞는 지원자가 확실히 오는 곳을 원할 것</small></dd>
+        <dt>우리가 줄 것</dt><dd>"신입 가능 SW 공고 1건당 지원자 5.65명" 같은 직무·경력별 리포트 + 지원자 역량 요약
+          <small>우리에게 있는 것: SW 지원 70%(공고 41%), 신입 가능 지원 57%(공고 38%) · 지원을 시작하면 67%가 끝까지 제출</small></dd>
+        <dt>성공 지표</dt><dd>30일 안 공고 재등록률 6.9% → 9.9% (+3%p)
+          <small>3개월 안에 판정할 수 있는 가장 작은 개선 폭 · 그룹당 1,332곳, 약 2.3개월 · 유의수준 5%, 검정력 80%</small></dd>
+        <dt>함께 볼 지표</dt><dd>리포트 열람률, 재등록 공고의 30일 지원 수
+          <small>열람률은 실패 원인을 가르는 데 쓰고, 재등록 공고가 남은 기업 평균(2.34건)만큼 지원받는지 본다</small></dd>
+      </dl></div>
+    <div class="card rv" style="--d:3"><p class="rank">2순위 · 구직자 (1순위와 동시 진행)</p><h3>관심 기술 신입 공고 알림 실험</h3>
+      <dl class="spec">
+        <dt>가설</dt><dd>입력한 기술 키워드에 맞는 신입 가능 공고를 알려 주면, 다시 와서 지원할 것이다
+          <small>근거: 가입 후 공고만 보던 사람의 29~90일 재방문 80.1% · 첫 주에 바로 지원한 사람은 52.7%로 오히려 덜 남음</small></dd>
+        <dt>관심 기술</dt><dd>가입 때 입력한 기술 키워드 (예: react, java)
+          <small>가입자 4,686명 중 3,871명(83%)이 입력 · 자동완성 기록이라 3글자 이상만 키워드로 사용</small></dd>
+        <dt>대상</dt><dd>키워드가 있는 구직자 월 약 3,340명을 1:1 배정
+          <small>대상이 기업이 아니라 구직자라, 1순위 실험과 섞이지 않아 동시에 진행할 수 있음</small></dd>
+        <dt>성공 지표</dt><dd>3개월 안 재방문율 79.4% → 82.4% (+3%p)
+          <small>그룹당 2,697명, 약 1.6개월 · 유의수준 5%, 검정력 80%</small></dd>
+        <dt>함께 볼 지표</dt><dd>알림 클릭률, 30일 안 지원 여부, 신입 가능 공고 1건당 지원 수
+          <small>클릭률은 실패 원인을 가르는 데, 공고 1건당 지원은 양쪽 매칭이 실제로 되는지 보는 데 쓴다</small></dd>
+      </dl></div>
+  </div>
+  <div class="plan rv" style="--d:4">
+    <div><span>0 ~ 2.3개월 · 동시 시작</span><b>두 실험</b><p>기업 재유치 A/B · 구직자 알림 A/B</p></div>
+    <div><span>약 1.6개월 뒤</span><b>알림 판정</b><p>재방문 +3%p 이상인지</p></div>
+    <div><span>약 2.3개월 뒤</span><b>재유치 판정</b><p>재등록 +3%p 이상인지</p></div>
+    <div><span>둘 다 성공 시</span><b>신규 기업 · 기존 회원으로 확장</b><p>신입 공고가 늘수록 알림도 늘어남</p></div>
+  </div>
+  <p class="take rv" style="--d:5"><b>구조</b>기업에겐 확실히 오는 지원자를, 구직자에겐 맞는 신입 공고를 줍니다.<br>공고를 늘리는 기업 실험이 1순위이고, 늘어난 신입 공고가 구직자 알림으로 이어집니다.<span class="src">sql/analysis/06 · 09 · 10 · 12 · 13 · notebooks</span></p>
+</div></section>
+
+<!-- 6. 판정 · 다음 행동 -->
+<section class="sec" id="s-decide"><div class="frame">
+  <p class="kicker rv">판정 · 다음 행동</p>
+  <h2 class="rv" style="--d:1">실행 결과는 볼 수 없으니,<br>결과마다 <em>다음 행동</em>을 미리 정했다</h2>
+  <table class="dec rv" style="--d:2">
+    <tr><th>판정</th><th>기준</th><th>다음 행동</th><th>근거</th></tr>
+    <tr class="grp"><td colspan="4">1순위 · 이탈 기업 재유치</td></tr>
+    <tr><td class="res ok">성공</td><td>재등록률 +3%p 이상(p&lt;0.05)<br>재등록 공고 30일 지원 2.3건 이상</td><td>같은 리포트로 아직 공고를 올리지 않은 강남·서초 SW 기업 유치</td><td><small>신규 기업 공고 1건당 지원 4.47건 · 지원의 48%가 강남·서초</small></td></tr>
+    <tr><td class="res">일부 성공</td><td>여력 신호 그룹만 +3%p</td><td>대상을 여력 신호 기업으로 좁혀 확대, 나머지는 투자 유치 소식이 잡힐 때 연락</td><td><small>21~22년 투자 후 90일 안 공고 등록 55~58%, 투자 전 36~39%</small></td></tr>
+    <tr><td class="res">실패 · 열람 O</td><td>열람률은 높은데 재등록 차이 없음</td><td>메시지는 닿았으니 비용을 낮추는 처치로 재실험: 첫 공고 상단 노출</td><td><small>재등록을 막는 게 정보가 아니라 비용이라는 신호</small></td></tr>
+    <tr><td class="res">실패 · 열람 X</td><td>열람률부터 낮음</td><td>제목·발송 채널을 바꿔 재실험 (이메일 → 담당자 연락)</td><td><small>처치가 전달되지 않아 효과를 판단할 수 없음</small></td></tr>
+    <tr><td class="res">실패 · 전부</td><td>모든 그룹·처치에서 반응 없음</td><td>채용 수요 자체가 없는 시기로 보고, 투자 신호 기반 연락만 유지</td><td><small>23년엔 투자 후에도 공고 등록 33%로 신호 효과가 약해짐</small></td></tr>
+    <tr><td class="res">중단</td><td>재등록 공고 30일 지원 2.3건 미만</td><td>약속한 지원이 가지 않아 기업 신뢰를 잃는 상황. 리포트 숫자를 직무·지역별로 좁혀 다시 설계</td><td><small>남은 기업 공고 1건당 지원 2.34건이 기준</small></td></tr>
+    <tr class="grp"><td colspan="4">2순위 · 관심 기술 신입 공고 알림</td></tr>
+    <tr><td class="res ok">성공</td><td>3개월 재방문 +3%p 이상(p&lt;0.05)</td><td>키워드가 없는 회원에게도 관심 기술 입력을 유도해 확장</td><td><small>가입자의 17%는 키워드 없음</small></td></tr>
+    <tr><td class="res">실패 · 클릭 O</td><td>알림 클릭은 높은데 재방문·지원 그대로</td><td>보여준 공고가 맞지 않는 문제 → 키워드 매칭 규칙(직무·경력) 개선 실험</td><td><small>공고는 경력 위주(62%), 구직자는 신입 가능 공고에 57% 지원</small></td></tr>
+    <tr><td class="res">실패 · 클릭 X</td><td>알림 클릭부터 낮음</td><td>알림 시점·채널 문제 → 발송 주기와 채널(앱 푸시·이메일) 실험</td><td><small>처치가 전달되지 않아 효과를 판단할 수 없음</small></td></tr>
+    <tr><td class="res">중단</td><td>신입 가능 공고 1건당 지원이 떨어짐</td><td>알림이 지원을 늘리지 못하고 기업 쪽 지원만 흩어짐 → 알림 대상 공고를 좁힘</td><td><small>23년 신입 가능 공고 1건당 5.65건이 기준</small></td></tr>
+  </table>
+  <div class="learn rv" style="--d:3">
+    <div><h3>배운 점</h3><ul>
+      <li>숫자가 나오면 집계 기준부터 검증한다.<br>묶는 날짜 하나로 −40%가 −10%가 됐습니다.</li>
+      <li>내 가설이 틀렸을 때까지 대비한다.<br>실행 결과를 볼 수 없어, 결과마다 다음 행동을 정해 두었습니다.</li>
+      <li>시기 맥락도 분석의 일부다.<br>당시 시장 상황을 정확히 모으기 어려웠고, 이런 정보를 찾아 쓰는 방법으로 RAG를 공부하게 됐습니다.</li></ul></div>
+    <div><h3>한계</h3><ul>
+      <li>실행 데이터가 없어 실험 설계와 액션 제안까지 했습니다.</li>
+      <li>합격 정보가 없어 '합격 추정 이탈'은 행동 기준으로만 나눴습니다.<br><strong>보완 제안:</strong> 합격 후기를 쓰면 포인트를 주거나 지원 현황에 '합격' 표시 기능을 넣어 합격 데이터를 모읍니다.<br>어떤 경력·직무의 사람이 어디에 합격했는지 알면, 구직자에겐 합격 가능성 높은 공고를, 기업에겐 합격자와 비슷한 지원자 정보를 줄 수 있습니다.</li>
+      <li>공고의 30%는 시작일이 비어 공고를 만든 날로 카운팅했고, 23년 12월 로그는 절반뿐이라 11월까지 썼습니다.</li></ul></div>
+  </div>
+</div></section>
+</main>
+
+<script src="charts/data.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@observablehq/plot@0.6.16/dist/plot.umd.min.js"></script>
+<script>
+(function () {
+  const R = window.RECRUIT, P = d3.utcParse("%Y-%m");
+  const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const C = () => ({ ink: v("--ink"), sub: v("--sub"), faint: v("--faint"), line: v("--line"), mint: v("--mint"), dim: v("--mint-dim"), bg: v("--bg") });
+  const PRINT = matchMedia("print").matches;
+  const small = el => el.clientWidth < 560;
+  const base = (el, h, extra) => Object.assign({
+    width: el.clientWidth, height: h, style: { fontSize: small(el) ? "12px" : "16px", color: C().sub, background: "transparent" }
+  }, extra);
+  const ym = s => s.replace("-", ".").slice(2);
+  const tip = c => ({ fill: c.bg, stroke: c.line });
+  const fmt = n => Math.round(n).toLocaleString();
+
+  const fit = () => document.documentElement.style.setProperty("--s", Math.min(innerWidth / 1920, innerHeight / 1080));
+  fit(); addEventListener("resize", fit);
+
+  // 시기별 월평균
+  const K = R.kpi_monthly;
+  const avg = (f, a, b) => d3.mean(K.filter(d => d.ym >= a && d.ym <= b), d => d[f]);
+  const pre = f => avg(f, "2022-01", "2022-06"), rec = f => avg(f, "2023-09", "2023-11");
+  const yoy = (f, a, b, c2, d2) => Math.round(100 * (avg(f, c2, d2) / avg(f, a, b) - 1));
+  const SER = [
+    ["new_jobs", "새 공고", "건", true], ["posting_companies", "공고를 낸 기업", "곳", true],
+    ["signup_started", "가입 시작", "명", false], ["visitors", "구직자 방문", "명", false],
+    ["appliers", "지원자", "명", false], ["applications", "지원 수", "건", false]
+  ];
+
+  // 2. 변화 목록
+  document.getElementById("chg").innerHTML = SER.map(([f, name, u, supply]) => {
+    const a = avg(f, "2022-01", "2022-06"), b = avg(f, "2023-01", "2023-06");
+    const h1 = yoy(f, "2022-01", "2022-06", "2023-01", "2023-06"), h2 = yoy(f, "2022-07", "2022-11", "2023-07", "2023-11");
+    const sg = n => (n > 0 ? "+" : "") + n + "%";
+    return `<li><span class="k">${name}<small>상반기 ${fmt(a)} → ${fmt(b)}${u}</small></span><span class="bars"><span class="bar${supply ? " m" : ""}${h1 > 0 ? " up" : ""}" style="width:${Math.min(Math.abs(h1), 100) * .8}%"></span><b class="num${supply ? " m" : ""}">${sg(h1)}</b></span><span class="v2 num">하반기<b>${sg(h2)}</b></span></li>`;
+  }).join("");
+
+  // 2. 월별 KPI 지수
+  function kpi() {
+    const el = document.getElementById("c-kpi"), c = C(), sm = small(el);
+    const ser = [["new_jobs", "새 공고", c.mint, 4], ["signup_started", "가입 시작", c.dim, 2.4], ["visitors", "방문자", c.faint, 2.4], ["applications", "지원 수", c.ink, 3]];
+    const rows = ser.flatMap(([f, k, col, w]) => K.map(d => ({ k, col, w, date: P(d.ym), ym: d.ym, v: Math.round(100 * d[f] / pre(f)) })));
+    const last = ser.map(([f, k, col]) => ({ k, col, date: P(K.at(-1).ym), v: Math.round(100 * rec(f) / pre(f)) }));
+    el.replaceChildren(Plot.plot(base(el, sm ? 280 : 500, {
+      marginLeft: 44, marginRight: sm ? 70 : 140, marginTop: 24,
+      x: { type: "utc", label: null, ticks: sm ? 4 : 6, tickFormat: d3.utcFormat("%y.%m"), tickSize: 0 },
+      y: { label: null, domain: [0, 160], ticks: [0, 50, 100, 150], tickSize: 0 },
+      marks: [
+        Plot.gridY([0, 50, 100, 150], { stroke: c.line, strokeOpacity: 1 }),
+        Plot.rectX([0], { x1: P("2022-01"), x2: P("2022-07"), y1: 0, y2: 160, fill: c.mint, fillOpacity: .06 }),
+        Plot.rectX([0], { x1: P("2023-01"), x2: P("2023-07"), y1: 0, y2: 160, fill: c.mint, fillOpacity: .06 }),
+        Plot.text([{ x: P("2022-01"), y: 156, t: "22년 상반기" }, { x: P("2023-01"), y: 156, t: "23년 상반기" }], { x: "x", y: "y", text: "t", textAnchor: "start", dx: 4, fill: c.sub }),
+        Plot.line(rows, { x: "date", y: "v", z: "k", stroke: "col", strokeWidth: "w", curve: "monotone-x", className: "draw" }),
+        Plot.text(last, { x: "date", y: "v", text: d => `${d.k} ${d.v}`, dx: 12, textAnchor: "start", fill: "col", fontWeight: 700 }),
+        Plot.tip(rows, Plot.pointerX({ x: "date", y: "v", z: "k", ...tip(c), title: d => `${ym(d.ym)} ${d.k}\n22년 상반기 대비 ${d.v}` }))
+      ]
+    })));
+  }
+
+  // 3. 분기마다 공고를 낸 기업 수 (구성별로 쌓음)
+  function survival() {
+    const el = document.getElementById("c-survival"), c = C(), sm = small(el);
+    const cats = [["from_pre", "22.03~05부터 있던 기업", c.sub, c.bg], ["returned", "돌아온 기업", c.faint, c.ink], ["new_companies", "신규 기업", c.mint, c.bg]];
+    const order = cats.map(d => d[1]);
+    const q = d => d.quarter.replace("~", "~\n");
+    const mix = R.company_quarter_mix;
+    const apps = mix.map(d => { const [y, m] = d.quarter.split("~")[0].split("."); const st = new Date(Date.UTC(2000 + +y, +m - 1, 1));
+      return d3.sum(R.apply_basis.filter(r => { const t = P(r.ym); return t >= st && t < d3.utcMonth.offset(st, 3); }), r => r.by_apply_date); });
+    const rows = mix.flatMap(d => cats.map(([k, name, col, ink]) => ({ quarter: q(d), name, col, ink, v: d[k] })));
+    const tot = mix.map((d, i) => ({ quarter: q(d), total: d.total, chg: i ? Math.round(100 * (d.total / mix[i - 1].total - 1)) : null,
+      apps: apps[i], achg: i ? Math.round(100 * (apps[i] / apps[i - 1] - 1)) : null }));
+    el.replaceChildren(Plot.plot(base(el, sm ? 300 : 520, {
+      marginLeft: 10, marginRight: 10, marginTop: 70, marginBottom: 92,
+      x: { domain: tot.map(d => d.quarter), label: null, tickSize: 0, padding: .22 },
+      y: { axis: null, domain: [0, 1950] },
+      marks: [
+        Plot.barY(rows, { x: "quarter", y: "v", fill: "col", z: "name", order, insetTop: 1 }),
+        sm ? null : Plot.text(rows.filter(d => d.v > 0), Plot.stackY({ x: "quarter", y: "v", z: "name", order, text: d => d.v.toLocaleString(), fill: "ink", fontSize: d => d.v < 120 ? 12 : 16, fontWeight: 700 })),
+        Plot.text(tot, { x: "quarter", y: "total", text: d => `${d.total.toLocaleString()}곳`, dy: -14, fill: c.ink, fontWeight: 800, fontSize: 18 }),
+        Plot.text(tot.filter(d => d.chg !== null), { x: "quarter", y: "total", text: d => `${d.chg}%`, dy: -36, fill: d => d.chg <= -25 ? c.mint : c.sub, fontWeight: 800, fontSize: d => d.chg <= -25 ? 19 : 14 }),
+        Plot.text(tot, { x: "quarter", y: 0, text: d => `지원 ${(d.apps / 1000).toFixed(1)}천` + (d.achg === null ? "" : `\n(${d.achg > 0 ? "+" : ""}${d.achg}%)`), dy: 64, lineHeight: 1.2, fill: c.sub, fontSize: 15 }),
+        Plot.tip(rows, Plot.pointerX({ x: "quarter", y: "v", ...tip(c), title: d => `${d.quarter.replace("\n", "")} ${d.name}\n${d.v.toLocaleString()}곳` }))
+      ]
+    })));
+  }
+
+  // 3. 투자 이력별 이탈률
+  function fund() {
+    const el = document.getElementById("c-fund"), c = C(), sm = small(el);
+    const rows = R.churn_by_fund;
+    el.replaceChildren(Plot.plot(base(el, sm ? 180 : 190, {
+      marginLeft: sm ? 150 : 230, marginRight: 70, marginTop: 4, marginBottom: 4,
+      x: { domain: [0, 100], axis: null }, y: { domain: rows.map(d => d.fund_grp), label: null, tickSize: 0, padding: .3 },
+      marks: [
+        Plot.barX(rows, { y: "fund_grp", x: "churn_pct", fill: d => d.fund_grp.startsWith("22.06") ? c.mint : c.faint, rx: 4 }),
+        Plot.text(rows, { y: "fund_grp", x: "churn_pct", text: d => `${d.churn_pct}%`, dx: 10, textAnchor: "start", fill: c.ink, fontWeight: 700 }),
+        Plot.tip(rows, Plot.pointerY({ y: "fund_grp", x: "churn_pct", ...tip(c), title: d => `${d.fund_grp}\n${d.companies}곳 중 ${d.churn_pct}% 이탈` }))
+      ]
+    })));
+  }
+
+  // 3. 직무별 지원 비중 vs 공고 비중
+  // 4. 가입 시작·완료
+  function inflow() {
+    const el = document.getElementById("c-inflow"), c = C(), sm = small(el);
+    const rows = [
+      ...K.map(d => ({ k: "가입 시작", col: c.sub, date: P(d.ym), ym: d.ym, v: d.signup_started })),
+      ...K.map(d => ({ k: "가입 완료", col: c.mint, date: P(d.ym), ym: d.ym, v: d.signup_done }))
+    ];
+    const last = rows.filter(d => d.ym === K.at(-1).ym);
+    el.replaceChildren(Plot.plot(base(el, sm ? 200 : 210, {
+      marginLeft: 44, marginRight: sm ? 70 : 150, marginTop: 14,
+      x: { type: "utc", label: null, ticks: sm ? 4 : 6, tickFormat: d3.utcFormat("%y.%m"), tickSize: 0 },
+      y: { label: null, domain: [0, 620], ticks: 3, tickSize: 0 },
+      marks: [
+        Plot.gridY({ ticks: 3, stroke: c.line, strokeOpacity: 1 }),
+        Plot.line(rows, { x: "date", y: "v", z: "k", stroke: "col", strokeWidth: 3, curve: "monotone-x", className: "draw" }),
+        Plot.text(last.filter(d => d.k === "가입 시작"), { x: "date", y: "v", text: d => `${d.k} ${d.v}명`, dx: 12, dy: -12, textAnchor: "start", fill: "col", fontWeight: 700 }),
+        Plot.text(last.filter(d => d.k === "가입 완료"), { x: "date", y: "v", text: d => `${d.k} ${d.v}명`, dx: 12, dy: 12, textAnchor: "start", fill: "col", fontWeight: 700 }),
+        Plot.tip(rows, Plot.pointerX({ x: "date", y: "v", z: "k", ...tip(c), title: d => `${ym(d.ym)} ${d.k} ${d.v}명` }))
+      ]
+    })));
+  }
+
+  // 4. 3개월 미재방문율
+  function churn() {
+    const el = document.getElementById("c-churn"), c = C(), sm = small(el);
+    const rows = R.seeker_churn_3m.map(d => ({ date: P(d.ym), ym: d.ym, v: d.rate }));
+    const a22 = d3.mean(rows.filter(d => d.ym < "2023-01"), d => d.v), a23 = d3.mean(rows.filter(d => d.ym >= "2023-03"), d => d.v);
+    el.replaceChildren(Plot.plot(base(el, sm ? 200 : 210, {
+      marginLeft: 44, marginRight: sm ? 70 : 190, marginTop: 14,
+      x: { type: "utc", label: null, ticks: sm ? 4 : 6, tickFormat: d3.utcFormat("%y.%m"), tickSize: 0 },
+      y: { label: null, domain: [0, 35], ticks: [0, 10, 20, 30], tickSize: 0, tickFormat: d => d + "%" },
+      marks: [
+        Plot.gridY([0, 10, 20, 30], { stroke: c.line, strokeOpacity: 1 }),
+        Plot.ruleY([a22], { x1: P("2022-01"), x2: P("2022-12"), stroke: c.sub, strokeDasharray: "4,4" }),
+        Plot.ruleY([a23], { x1: P("2023-03"), x2: P("2023-08"), stroke: c.mint, strokeDasharray: "4,4" }),
+        Plot.line(rows, { x: "date", y: "v", stroke: c.ink, strokeWidth: 3, curve: "monotone-x", className: "draw" }),
+        Plot.text([{ x: P("2022-01"), y: a22 }], { x: "x", y: "y", text: () => `22년 평균 ${a22.toFixed(1)}%`, dy: 16, textAnchor: "start", fill: c.sub }),
+        Plot.text([{ x: P("2023-08"), y: a23 }], { x: "x", y: "y", text: () => `23.03~08 평균 ${a23.toFixed(1)}%`, dx: 12, textAnchor: "start", fill: c.mint, fontWeight: 700 }),
+        Plot.tip(rows, Plot.pointerX({ x: "date", y: "v", ...tip(c), title: d => `${ym(d.ym)} 방문자 중\n3개월 안에 안 온 비율 ${d.v}%` }))
+      ]
+    })));
+  }
+
+  // 4. 지원 단계별로 남은 비율
+  function steps() {
+    const el = document.getElementById("c-steps"), c = C(), sm = small(el);
+    const keys = ["s2_apply_step1", "s3_apply_step2", "s4_apply_step3", "s5_apply_step4", "s6_apply_done"];
+    const names = ["지원 시작", "2단계", "3단계", "4단계", "제출 완료"];
+    const ser = [["22.03~05", R.funnel[0], c.faint], ["최근", R.funnel[2], c.mint]];
+    const rows = ser.flatMap(([g, f, col]) => keys.map((k, i) => ({ g, col, step: names[i], v: +(100 * f[k] / f.s2_apply_step1).toFixed(1) })));
+    el.replaceChildren(Plot.plot(base(el, sm ? 220 : 220, {
+      marginLeft: 44, marginRight: sm ? 60 : 170, marginTop: 14,
+      x: { type: "point", domain: names, label: null, tickSize: 0, padding: .1 },
+      y: { label: null, domain: [40, 100], ticks: 4, tickSize: 0, tickFormat: d => d + "%" },
+      marks: [
+        Plot.gridY({ ticks: 4, stroke: c.line, strokeOpacity: 1 }),
+        Plot.line(rows, { x: "step", y: "v", z: "g", stroke: "col", strokeWidth: 3.4, className: "draw" }),
+        Plot.dot(rows, { x: "step", y: "v", fill: "col", r: 6 }),
+        Plot.text(rows.filter(d => d.step === "제출 완료"), { x: "step", y: "v", text: d => `${d.g} ${d.v}%`, dx: 14, textAnchor: "start", fill: d => d.g === "최근" ? c.mint : c.sub, fontWeight: 700 }),
+        Plot.tip(rows, Plot.pointer({ x: "step", y: "v", ...tip(c), title: d => `${d.g} · ${d.step}\n지원 시작 100명 중 ${d.v}명` }))
+      ]
+    })));
+  }
+
+  // 3. 직무별 지원 비중 vs 공고 비중 (HTML 막대)
+  document.getElementById("fbars").innerHTML = '<p class="fleg"><i class="m"></i>지원 비중 <i></i>공고 비중</p>' +
+    R.platform_profile.filter(d => d.dim === "직무").slice(0, 3).map(d =>
+      `<div class="fr"><span>${d.seg}</span><div><b class="m" style="width:${d.app_share_pct}%"></b><em>${d.app_share_pct}%</em><br><b style="width:${d.job_share_pct}%"></b><small>${d.job_share_pct}%</small></div></div>`).join("");
+
+  // 4. 플랫폼 특성 표
+  const pick = (dim, seg) => R.platform_profile.find(d => d.dim === dim && d.seg === seg);
+  document.getElementById("ptab").insertAdjacentHTML("beforeend", [["지역", "강남·서초", "강남·서초 기업"], ["직무", "SW 개발", "SW 개발 직무"], ["경력", "신입 가능", "신입 가능 공고"]]
+    .map(([dim, seg, name]) => { const d = pick(dim, seg); const gap = d.app_share_pct - d.job_share_pct;
+      return `<tr><td>${name}</td><td class="n${gap >= 10 ? " gap" : ""}">${d.app_share_pct}%</td><td class="n">${d.job_share_pct}%</td></tr>`; }).join(""));
+
+  const charts = { "c-kpi": kpi, "c-survival": survival, "c-fund": fund,  "c-inflow": inflow, "c-churn": churn, "c-steps": steps };
+  const drawn = new WeakSet();
+  const lines = el => el.querySelectorAll("g.draw path, g.draw line");
+  function prep(el) {
+    lines(el).forEach(p => {
+      const L = p.getTotalLength ? p.getTotalLength() : 0; if (!L) return;
+      p.style.strokeDasharray = L; p.style.strokeDashoffset = PRINT || drawn.has(el) ? 0 : L;
+    });
+  }
+  function play(el, delay = 0) {
+    drawn.add(el);
+    lines(el).forEach(p => { p.style.transition = `stroke-dashoffset 1.6s cubic-bezier(.16,1,.3,1) ${delay}ms`; p.style.strokeDashoffset = 0; });
+  }
+  Object.entries(charts).forEach(([id, fn]) => {
+    const el = document.getElementById(id);
+    const render = () => { fn(); prep(el); };
+    render();
+    let w = el.clientWidth; new ResizeObserver(() => { if (Math.abs(el.clientWidth - w) > 4) { w = el.clientWidth; render(); } }).observe(el);
+  });
+
+  const links = [...document.querySelectorAll(".thread a")];
+  const secs = [...document.querySelectorAll(".sec")];
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    const s = e.target, i = secs.indexOf(s);
+    links.forEach((a, j) => { a.classList.toggle("on", j === i); a.classList.toggle("past", j < i); });
+    if (s.classList.contains("in")) return;
+    s.classList.add("in");
+    s.querySelectorAll(".chart").forEach(ch => play(ch, 350));
+  }), { threshold: .55 });
+  secs.forEach(s => io.observe(s));
+
+  const finalState = () => {
+    secs.forEach(s => s.classList.add("in"));
+    document.querySelectorAll(".chart").forEach(ch => { drawn.add(ch); ch.querySelectorAll("path,line").forEach(p => { p.style.transition = "none"; p.style.strokeDashoffset = 0; }); });
+  };
+  addEventListener("beforeprint", finalState);
+  if (PRINT || new URLSearchParams(location.search).has("final")) finalState();
+  window.__finalState = finalState;
+})();
+</script>
+</body>
+</html>
