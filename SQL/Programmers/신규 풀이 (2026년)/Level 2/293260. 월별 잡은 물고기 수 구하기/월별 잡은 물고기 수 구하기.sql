@@ -1,0 +1,19 @@
+SELECT
+    COUNT(*) AS FISH_COUNT,
+    MONTH(TIME) AS MONTH
+FROM FISH_INFO
+GROUP BY MONTH(TIME)
+ORDER BY MONTH
+
+# 모든 월 출력해야할 때
+#WITH RECURSIVE M AS (
+#    SELECT
+#        1 AS MONTH
+#    
+#    UNION ALL
+#    
+#    SELECT
+#        MONTH + 1
+#    FROM M
+#    WHERE MONTH < 12
+#)
