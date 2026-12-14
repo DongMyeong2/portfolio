@@ -1,0 +1,1 @@
+print("My name is\nKim\nI am 12 years old.")
